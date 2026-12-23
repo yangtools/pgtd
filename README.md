@@ -9,8 +9,8 @@
 | 维度 | [Multica](https://github.com/multica-ai/multica) | pgtd |
 |---|---|---|
 | 定位 | 可自托管的团队工作台：把 Antigravity、Claude Code、Codex、OpenCode 等异构 CLI 接到共享看板，管理 issues、squads、workflows 与 review gates | 面向个人 / Power User 的轻量工程编排器，聚焦单人掌控的一条强约束研发闭环 |
-| 形态与成本 | 多组件协作系统，适合多人协同，但个人日常使用偏重 | 单二进制 Go 后端 + 简洁 Web UI，启动即用、易于改造 |
-| 流程定制性 | 围绕通用团队看板抽象，难以完全贴合个人特定工作流 | 原生固化「讨论初案 → 网页批注 → Grill 定案 → 外置规划 + TDD 执行 → CI 验收」闭环 |
+| 形态与成本 | 多组件协作系统，适合多人协同，但个人日常使用偏重 | 单二进制 Go 后端 + NSGo 桌面/移动 App（libp2p P2P 远程访问），启动即用、易于改造 |
+| 流程定制性 | 围绕通用团队看板抽象，难以完全贴合个人特定工作流 | 原生固化「讨论初案 → 应用内批注 → Grill 定案 → 外置规划 + TDD 执行 → CI 验收」闭环 |
 
 一句话总结：保留 Multica **统一纳管异构 Coding CLI + 可视化审查门禁** 的核心精神，做成 **更轻、更快、完全贴合个人工作流** 的 `pgtd`。
 
@@ -21,7 +21,7 @@
 ```mermaid
 flowchart LR
     A["1. 任务起点<br/>feat / bug / opt / update"] --> B["2. 讨论与初案<br/>Prompt → Agent 初稿"]
-    B --> C["3. Plan Review<br/>Plannotator + crit 网页批注"]
+    B --> C["3. Plan Review<br/>Plannotator + crit 批注"]
     C -- "批注回流修订" --> B
     C --> D["4. Grill 完善定案<br/>grill-me 追问并冻结"]
     D --> E["5. 开发执行<br/>PWF 外置目录 + tdd/implement"]
@@ -30,7 +30,7 @@ flowchart LR
 
 1. **任务起点**：按 `feat`（新功能）、`bug`（缺陷修复）、`opt`（优化）、`update`（升级变更）分类创建任务。
 2. **讨论与初案**：用户给出 Prompt → 指定 Agent 先与用户沟通讨论，澄清目标与约束，产出开发/实施方案初稿。
-3. **Plan Review（网页审查）**：在浏览器中审阅方案与 diff，融合 [Plannotator](https://github.com/backnotprop/plannotator) 与 [crit](https://github.com/tomasz-tomczyk/crit) 的网页批注与 diff 审查体验，批注直接回流给 Agent 迭代。
+3. **Plan Review（应用内审查）**：在 NSGo App 中审阅方案与 diff，融合 [Plannotator](https://github.com/backnotprop/plannotator) 与 [crit](https://github.com/tomasz-tomczyk/crit) 的批注与 diff 审查体验，批注直接回流给 Agent 迭代。
 4. **Grill 完善定案**：使用 **Matt Pocock `grill-me`** 追问设计树与边界条件，敲定所有关键决策后**冻结定案**，避免实现阶段反复返工。
 5. **开发执行**：基于 **Planning with Files（PWF）**（外置伴生目录 + MCP 注入，不污染业务仓库），结合 **Matt Pocock `tdd` / `implement` skills** 推进实现，支持契约优先并发与异构 Agent 协同。
 6. **CI 与验收**：自动跑过 CI 并完成最终验收合并。
@@ -42,11 +42,12 @@ flowchart LR
 | 层级 | 选型 | 说明 | 状态 |
 |---|---|---|---|
 | 后端 / 编排核心 | **Golang** + **Pi-in-Go / PiG** | 通过 `--mode rpc --listen <unix-socket>` 驱动本地 Agent 进程 | 规划中（Go 骨架另见 `feat/scaffold-init`） |
-| RPC 通信层 | **ConnectRPC v2** (`connectrpc.com/connect/v2`) | 支持显式配置 `connecthttp.WithWebSocket()`（浏览器双向流），强制显式 headers 与 origin allowlist | 规划中（配置契约开发中） |
-| Web UI | **[NSGo](https://github.com/nsgo-dev/nsgo)** | 轻量前端界面，承载任务流转与网页审查门禁 | 规划中 |
+| RPC 通信层 | **ConnectRPC v2** (`connectrpc.com/connect/v2`) | 支持显式配置 `connecthttp.WithWebSocket()`（App 双向流），强制显式 headers 与 origin allowlist | 规划中（配置契约开发中） |
+| 客户端 | **[NSGo](https://github.com/nsgo-dev/nsgo)** | 桌面端 + 移动端 App，承载任务流转与审查门禁 | 规划中 |
+| P2P 远程访问 | **libp2p Go** (`github.com/libp2p/go-libp2p`) | 基于 P2P 连接远程查看与操作，无需公网 IP 或自建中转服务器 | 规划中 |
 | 数据库 | **PostgreSQL** + **`ygrpc/protodb`** | `protodb` v1 可与 ConnectRPC v2 平稳共存 | 规划中 |
-| 异构执行层 | `internal/acp` + `internal/profile` | 自研 ACP Client（接入 Devin、Antigravity、Claude Code、Codex CLI、Gemini CLI、OpenCode）；每次调用动态组装 prompt / tools / skills / MCP | 规划中 |
-| 人工审查门禁 | `internal/gate` | 融合 Plannotator + crit 的网页审查：包含快照校验（拒绝针对过期文件快照的批注）与 rebase 安全的行范围批注 | 规划中（快照契约开发中） |
+| 异构执行层 | `acp/` + `profile/` | 自研 ACP Client（接入 Devin、Antigravity、Claude Code、Codex CLI、Gemini CLI、OpenCode）；每次调用动态组装 prompt / tools / skills / MCP | 规划中 |
+| 人工审查门禁 | `gate/` | 融合 Plannotator + crit 的应用内审查：包含快照校验（拒绝针对过期文件快照的批注）与 rebase 安全的行范围批注 | 规划中（快照契约开发中） |
 
 ---
 
@@ -54,10 +55,11 @@ flowchart LR
 
 - **已实现（`main`）**：初始仓库脚手架（`55853f9`）。
 - **规划与推进中**：
-  - Go 初始工程骨架：`internal/rpc`（ConnectRPC v2 WebSocket 显式配置）、`internal/gate`（快照校验契约与单元测试）、`cmd/pgtd` 入口桩。
-  - `internal/profile`、`internal/acp`、`internal/pmmcp`（外置 PWF 目录与 MCP 注入）。
+  - Go 初始工程骨架：`rpc/`（ConnectRPC v2 WebSocket 显式配置）、`gate/`（快照校验契约与单元测试）、`cmd/pgtd` 入口桩。
+  - `profile/`、`acp/`、`pmmcp/`（外置 PWF 目录与 MCP 注入）。
   - PostgreSQL + `ygrpc/protodb` 持久化与任务状态机。
-  - NSGo Web UI 与完整网页 Plan/Diff Review 闭环。
+  - NSGo 桌面/移动 App 与完整 Plan/Diff Review 闭环。
+  - 基于 libp2p Go 的 P2P 远程查看与操作。
 
 ---
 
