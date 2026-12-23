@@ -44,10 +44,37 @@ flowchart LR
 | 后端 / 编排核心 | **Golang** + **Pi-in-Go / PiG** | 通过 `--mode rpc --listen <unix-socket>` 驱动本地 Agent 进程 | 规划中（Go 骨架另见 `feat/scaffold-init`） |
 | RPC 通信层 | **ConnectRPC v2** (`connectrpc.com/connect/v2`) | 支持显式配置 `connecthttp.WithWebSocket()`（App 双向流），强制显式 headers 与 origin allowlist | 规划中（配置契约开发中） |
 | 客户端 | **[NSGo](https://github.com/nsgo-dev/nsgo)** | 桌面端 + 移动端 App，承载任务流转与审查门禁 | 规划中 |
-| P2P 远程访问 | **libp2p Go** (`github.com/libp2p/go-libp2p`) | 基于 P2P 连接远程查看与操作，无需公网 IP 或自建中转服务器 | 规划中 |
+| Server | Go + libp2p Go | 协调中心：任务状态机、调度与 protodb 持久化 | 规划中 |
+| Runner | Go + `acp/` / `profile/` / PWF | 执行节点：驱动本地 Agent 完成任务；内置于 PC Desktop，也可独立部署到 VPS | 规划中 |
+| P2P 通信 | **libp2p Go** (`github.com/libp2p/go-libp2p`) | Server、Runner、PC Desktop、Mobile App 全部通过 libp2p 连接 Server，支持远程查看与操作，无需公网 IP 或自建中转服务器 | 规划中 |
 | 数据库 | **PostgreSQL** + **`ygrpc/protodb`** | `protodb` v1 可与 ConnectRPC v2 平稳共存 | 规划中 |
 | 异构执行层 | `acp/` + `profile/` | 自研 ACP Client（接入 Devin、Antigravity、Claude Code、Codex CLI、Gemini CLI、OpenCode）；每次调用动态组装 prompt / tools / skills / MCP | 规划中 |
 | 人工审查门禁 | `gate/` | 融合 Plannotator + crit 的应用内审查：包含快照校验（拒绝针对过期文件快照的批注）与 rebase 安全的行范围批注 | 规划中（快照契约开发中） |
+
+---
+
+## 部署拓扑
+
+pgtd 由三个核心角色组成：**Server**（协调中心）、**Runner**（执行节点）和**客户端**（PC Desktop App / Mobile App）。所有角色均通过 **libp2p Go** 连接 Server。
+
+```mermaid
+flowchart TB
+    S["Server<br/>任务状态机 / 调度 / protodb"]
+    D["PC Desktop App<br/>NSGo + 内置 Runner"]
+    M["Mobile App<br/>NSGo"]
+    R["独立 Runner<br/>VPS / 远程主机"]
+
+    D <-->|"libp2p"| S
+    M <-->|"libp2p"| S
+    R <-->|"libp2p"| S
+```
+
+| 角色 | 部署位置 | 说明 |
+|---|---|---|
+| **Server** | 个人本机 / VPS | 统一协调中心，维护任务状态机、调度与持久化 |
+| **Runner** | 内置于 PC Desktop，或独立部署到 VPS | 真正执行 Agent 任务的节点，支持本机与远程灵活分布 |
+| **PC Desktop App** | 个人电脑（NSGo） | 桌面客户端，通常自带 Runner，可直接在本机执行任务 |
+| **Mobile App** | 手机（NSGo） | 移动客户端，通过 libp2p 连接 Server 远程查看与操作 |
 
 ---
 
@@ -59,7 +86,7 @@ flowchart LR
   - `profile/`、`acp/`、`pmmcp/`（外置 PWF 目录与 MCP 注入）。
   - PostgreSQL + `ygrpc/protodb` 持久化与任务状态机。
   - NSGo 桌面/移动 App 与完整 Plan/Diff Review 闭环。
-  - 基于 libp2p Go 的 P2P 远程查看与操作。
+  - Server、Runner 进程拆分与 libp2p 组网，支持 Runner 内置 PC Desktop 或独立部署到 VPS。
 
 ---
 
